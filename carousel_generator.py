@@ -111,9 +111,9 @@ une preuve chiffrée et donne un réflexe concret applicable dès ce mois-ci.
 Retourne un JSON strict, exactement ces clés :
 {{
   "kicker": "2 à 3 mots, ex : Pilotage · Reporting",
-  "hook_figure": "le chiffre qui frappe, 10 caractères max, ex : 24 jours, 351 k€, J+15",
-  "hook_figure_label": "ce que signifie ce chiffre pour le lecteur, au conditionnel ou à la 2e personne, 90 caractères max. Ex : par an, si votre reporting vous prend 2 jours chaque mois.",
-  "title": "la promesse du carrousel, 70 caractères max",
+  "title": "LE PROBLÈME du lecteur, tel qu'il le vit, en une phrase qui l'accroche, 75 caractères max. C'est l'élément le plus visible de la couverture. Problème ou coût, jamais la solution. Ex : Votre trésorerie se dégrade et vous l'apprenez trois semaines trop tard",
+  "hook_figure": "le chiffre qui prouve le problème, 10 caractères max, ex : 24 jours, 351 k€, J+15",
+  "hook_figure_label": "ce que mesure ce chiffre, 60 caractères max. Ex : par an, si votre reporting prend 2 jours par mois",
   "intro": "le texte du post LinkedIn qui accompagne le carrousel : COURT, 60 à 100 mots, 750 signes maximum hashtags compris. Hook chiffré en ligne 1, paragraphes de 1 à 2 lignes séparés par une ligne vide, ne résume pas tout le carrousel (il donne envie de le feuilleter), une seule clôture : appel à écrire en message privé, 2 à 3 hashtags sur la dernière ligne",
   "slides": [
     {{
@@ -182,7 +182,7 @@ def _sanitize(data: dict) -> dict:
     out = {
         "kicker": _clean(data.get("kicker"), 32) or "Pilotage",
         "hook_figure": _clean(data.get("hook_figure"), 12),
-        "hook_figure_label": _clean(data.get("hook_figure_label"), 110),
+        "hook_figure_label": _clean(data.get("hook_figure_label"), 80),
         "title": _clean(data.get("title"), 90),
         "intro": str(data.get("intro", "")).replace("—", "-").strip(),
         "checklist_title": _clean(data.get("checklist_title"), 50) or "Le diagnostic en 5 questions",
@@ -452,17 +452,19 @@ def create_carousel_pdf(data: dict) -> bytes:
         c.drawImage(ImageReader(upper), W - disp_w - 6, 0, width=disp_w, height=disp_h, mask="auto")
         text_w = 262
     _header(c, f, data.get("kicker", ""), f"{p} / {n_pages}")
-    y = H - 90
+    # 1. Le problème : le plus gros, pleine largeur, au-dessus du portrait
+    ts = _fit(c, data.get("title", ""), f["x"], 42, 26, W - 2 * M, 4)
+    y = _block(c, data.get("title", ""), M, H - 92 - ts * 0.78, f["x"], ts, ts * 1.14, INK, W - 2 * M, 4)
+    # 2. Le chiffre : la preuve, en appui, colonne de gauche
     if data.get("hook_figure"):
-        hs = _fit(c, data["hook_figure"], f["x"], 104, 56, W - 2 * M, 1)
-        base = y - hs * 0.75
+        y = min(y - 26, 380)
+        hs = _fit(c, data["hook_figure"], f["x"], 46, 30, text_w - 20, 1)
+        c.setFillColor(ACCENT)
+        c.rect(M, y - hs * 0.8 - 56, 4, hs * 0.8 + 60, fill=1, stroke=0)
         c.setFont(f["x"], hs)
         c.setFillColor(PRIMARY)
-        c.drawString(M - 4, base, data["hook_figure"])
-        y = base - hs * 0.28 - 18
-        y = _block(c, data.get("hook_figure_label", ""), M, y, f["m"], 16, 22, MUTED, W - 2 * M - 20, 3) - 22
-    ts = _fit(c, data.get("title", ""), f["x"], 30, 20, text_w, 5)
-    _block(c, data.get("title", ""), M, y, f["x"], ts, ts * 1.18, INK, text_w, 5)
+        c.drawString(M + 16, y - hs * 0.78, data["hook_figure"])
+        _block(c, data.get("hook_figure_label", ""), M + 16, y - hs * 0.78 - 22, f["s"], 13, 17, INK, text_w - 20, 3)
     c.setFillColor(INK)
     c.roundRect(M, 64, 214, 52, 10, fill=1, stroke=0)
     c.setFont(f["b"], 14)

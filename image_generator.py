@@ -14,6 +14,7 @@ Fallback sans LLM si l'appel échoue.
 import io
 import json
 import logging
+import re
 from pathlib import Path
 from typing import Optional
 
@@ -80,33 +81,45 @@ def _extract_visual_content(post_content: str) -> Optional[dict]:
         from config import ANTHROPIC_API_KEY, CLAUDE_MODEL
 
         client = Anthropic(api_key=ANTHROPIC_API_KEY)
+        # Format en lignes étiquetées plutôt que JSON : une apostrophe ou des guillemets
+        # dans la phrase ne peuvent plus casser la lecture de la réponse.
         system = """Tu prépares le visuel qui accompagne un post LinkedIn, à partir du texte du post.
-Retourne un JSON strict :
-{
-  "kicker": "2 à 3 mots sur le sujet du post, ex : Trésorerie · Délais clients, Équipe · Recrutement, Prix · Marges",
-  "figure": "le chiffre le plus fort du post, 10 caractères max, ex : 32 800 €, 24 jours, J+15",
-  "figure_label": "ce que signifie ce chiffre pour le lecteur, 80 caractères max",
-  "title": "l'idée du post en une affirmation, 70 caractères max"
-}
+Réponds avec EXACTEMENT ces 4 lignes, chacune sur une seule ligne, rien d'autre :
+KICKER: 2 à 3 mots sur le sujet du post (ex : Trésorerie · Relevés bancaires)
+TITRE: LE PROBLÈME du lecteur, tel qu'il le vit, en une phrase qui l'accroche, 75 caractères max (ex : Vous découvrez vos découverts trois semaines trop tard)
+CHIFFRE: le chiffre qui prouve le problème, 10 caractères max (ex : 3 semaines, 32 800 €, J+15), ou vide
+LEGENDE: ce que mesure ce chiffre, 60 caractères max (ex : d'avance pour voir venir un découvert), ou vide
 RÈGLES :
-- Uniquement des chiffres présents dans le post, jamais un chiffre inventé
-- Si le post n'a aucun chiffre, "figure" vaut ""
-- Vouvoiement, zéro jargon technique, aucun tiret cadratin, aucun emoji
-- Jamais "PME type"
-- RETOURNE UNIQUEMENT LE JSON, sans backticks, sans texte autour"""
-        resp = client.messages.create(
-            model=CLAUDE_MODEL,
-            max_tokens=2048,
-            system=system,
-            messages=[{"role": "user", "content": f"Post :\n\n{post_content}"}],
-        )
-        raw = "".join(b.text for b in resp.content if b.type == "text").strip()
-        start, end = raw.find("{"), raw.rfind("}")
-        data = json.loads(raw[start:end + 1])
-        if not data.get("title"):
-            return None
-        return {k: str(data.get(k) or "").replace("—", "-").strip()
-                for k in ("kicker", "figure", "figure_label", "title")}
+- TITRE décrit le problème ou son coût, jamais la solution ni un conseil. Le lecteur doit s'y reconnaître.
+- Pas de point final au TITRE.
+- Uniquement des chiffres présents dans le post, jamais un chiffre inventé.
+- Vouvoiement, zéro jargon technique, aucun tiret cadratin, aucun emoji, jamais "PME type"."""
+        keys = {"KICKER": "kicker", "TITRE": "title", "CHIFFRE": "figure", "LEGENDE": "figure_label", "LÉGENDE": "figure_label"}
+        for attempt in (1, 2):
+            resp = client.messages.create(
+                model=CLAUDE_MODEL,
+                max_tokens=4096,
+                system=system,
+                messages=[{"role": "user", "content": f"Post :\n\n{post_content}"}],
+            )
+            raw = "".join(b.text for b in resp.content if b.type == "text").strip()
+            data = {}
+            for line in raw.splitlines():
+                m = re.match(r"\s*\**\s*([A-ZÉ]+)\s*\**\s*:\s*(.*)$", line)
+                if m and m.group(1) in keys:
+                    data[keys[m.group(1)]] = m.group(2).strip().strip('"«» *').replace("—", "-")
+            if data.get("title"):
+                data["title"] = data["title"].rstrip(". ")
+                if data.get("figure", "").lower() in ("vide", "aucun", "-", "none"):
+                    data["figure"], data["figure_label"] = "", ""
+                # Garde-fou : le chiffre doit figurer dans le post (jamais de calcul ni d'invention)
+                digits = re.sub(r"\D", "", data.get("figure", ""))
+                if digits and digits not in re.sub(r"\D", "", post_content.replace(" ", "")):
+                    logger.info(f"Chiffre absent du post, retiré du visuel : {data['figure']}")
+                    data["figure"], data["figure_label"] = "", ""
+                return {k: data.get(k, "") for k in ("kicker", "figure", "figure_label", "title")}
+            logger.warning(f"Réponse visuel illisible (essai {attempt}) : {raw[:300]!r}")
+        return None
     except Exception as e:
         logger.warning(f"Extraction visuel échouée : {e}")
         return None
@@ -123,7 +136,10 @@ def _fallback_content(post_content: str, theme: str) -> dict:
             break
     else:
         text = text[:100]
-    return {"kicker": _kicker_for_theme(theme), "figure": "", "figure_label": "", "title": text}
+    m = re.search(r"\d[\d\s,.]*\s?(?:h\b|heures?|jours?|semaines?|mois|ans?|%|k€|€)", post_content)
+    figure = m.group(0).strip() if m and len(m.group(0).strip()) <= 12 else ""
+    return {"kicker": _kicker_for_theme(theme), "figure": figure, "figure_label": "",
+            "title": text.rstrip(". ")}
 
 
 # ─── Rendu ───────────────────────────────────────────────────────────────────
@@ -171,7 +187,7 @@ def generate_post_image(theme: str, post_content: str = "") -> bytes:
     d = ImageDraw.Draw(img)
 
     # Portrait sur grand cercle bleu clair, en bas à droite
-    text_w = W - 2 * M
+    col_w = W - 2 * M
     if AVATAR_PATH.exists():
         try:
             d.ellipse([W - 240 - 350, H - 300 - 350, W - 240 + 350, H - 300 + 350], fill=SECONDARY)
@@ -180,7 +196,7 @@ def generate_post_image(theme: str, post_content: str = "") -> bytes:
             disp_h = 680
             av = av.resize((int(av.width * disp_h / av.height), disp_h), Image.LANCZOS)
             img.paste(av, (W - av.width - 12, H - disp_h), av)
-            text_w = 540
+            col_w = 470
         except Exception as e:
             logger.warning(f"Avatar non intégré : {e}")
 
@@ -188,22 +204,19 @@ def generate_post_image(theme: str, post_content: str = "") -> bytes:
     d.text((M, 64), (data.get("kicker") or _kicker_for_theme(theme)).upper(),
            font=_font("semibold", 22), fill=PRIMARY)
 
-    y = 130
-    # Chiffre clé
-    if data.get("figure"):
-        size = _fit(d, data["figure"], "black", 210, 110, W - 2 * M, 1)
-        f = _font("black", size)
-        d.text((M - 6, y), data["figure"], font=f, fill=PRIMARY)
-        y += int(size * 1.12)
-        if data.get("figure_label"):
-            y = _block(d, data["figure_label"], M, y, _font("medium", 32), 44, MUTED, W - 2 * M - 40, 3)
-        y += 44
-    else:
-        y += 60
+    # 1. Le problème : l'élément le plus gros, pleine largeur, au-dessus du portrait
+    size = _fit(d, data["title"], "black", 88, 54, W - 2 * M, 4)
+    lead = int(size * 1.14)
+    y = _block(d, data["title"], M, 128, _font("black", size), lead, INK, W - 2 * M, 4)
 
-    # Affirmation
-    size = _fit(d, data["title"], "black", 62 if data.get("figure") else 76, 40, text_w, 5)
-    _block(d, data["title"], M, y, _font("black", size), int(size * 1.18), INK, text_w, 5)
+    # 2. Le chiffre : la preuve, en appui, dans la colonne de gauche
+    if data.get("figure"):
+        y = max(y + 40, 600)
+        d.rectangle([M, y + 8, M + 8, y + 210], fill=ACCENT)
+        fs = _fit(d, data["figure"], "black", 92, 56, col_w - 40, 1)
+        d.text((M + 36, y), data["figure"], font=_font("black", fs), fill=PRIMARY)
+        if data.get("figure_label"):
+            _block(d, data["figure_label"], M + 36, y + int(fs * 1.12), _font("semibold", 30), 40, INK, col_w - 40, 3)
 
     # Étiquette nom
     d.rounded_rectangle([M, H - 236, M + 440, H - 132], radius=20, fill=INK)

@@ -19,6 +19,7 @@ Commandes :
   /chatid          → ton chat ID
 """
 
+import html
 import io
 import logging
 from typing import Optional
@@ -146,24 +147,25 @@ async def send_post_for_approval(
         except Exception as e:
             logger.warning(f"Impossible d'envoyer la preview image : {e}")
 
-    header = "📝 *Nouveau post LinkedIn à valider*"
+    # HTML + échappement : le texte du post s'affiche (et se copie) exactement tel quel
+    header = "📝 <b>Nouveau post LinkedIn à valider</b>"
     if theme:
-        header += f"\n🏷️ _{theme}_"
+        header += f"\n🏷️ <i>{html.escape(theme)}</i>"
     if image_bytes:
-        header += "\n🖼️ _Visuel attaché_"
+        header += "\n🖼️ <i>Visuel attaché</i>"
 
     text = (
         f"{header}\n\n"
         f"───────────────────\n\n"
-        f"{content}\n\n"
+        f"{html.escape(content, quote=False)}\n\n"
         f"───────────────────\n\n"
-        f"_Que veux-tu faire de ce post ?_"
+        f"<i>Que veux-tu faire de ce post ?</i>"
     )
 
     msg = await application.bot.send_message(
         chat_id=TELEGRAM_CHAT_ID,
         text=text,
-        parse_mode="Markdown",
+        parse_mode="HTML",
         reply_markup=approval_keyboard(),
     )
 
@@ -367,14 +369,14 @@ async def receive_edit_instruction(update: Update, context: ContextTypes.DEFAULT
     pending_posts[editing_id]["content"] = modified_content
 
     text = (
-        f"✏️ *Post modifié — à valider*\n\n"
+        f"✏️ <b>Post modifié - à valider</b>\n\n"
         f"───────────────────\n\n"
-        f"{modified_content}\n\n"
+        f"{html.escape(modified_content, quote=False)}\n\n"
         f"───────────────────\n\n"
-        f"_Que veux-tu faire de ce post ?_"
+        f"<i>Que veux-tu faire de ce post ?</i>"
     )
 
-    new_msg = await update.message.reply_text(text, parse_mode="Markdown", reply_markup=approval_keyboard())
+    new_msg = await update.message.reply_text(text, parse_mode="HTML", reply_markup=approval_keyboard())
     post_data = pending_posts.pop(editing_id)
     post_data["message_id"] = new_msg.message_id
     pending_posts[new_msg.message_id] = post_data
@@ -422,14 +424,14 @@ async def on_new_post(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                 pass
 
         text = (
-            f"🔄 *Post régénéré — à valider*\n🏷️ _{new_theme}_\n\n"
+            f"🔄 <b>Post régénéré - à valider</b>\n🏷️ <i>{html.escape(new_theme)}</i>\n\n"
             f"───────────────────\n\n"
-            f"{new_content}\n\n"
+            f"{html.escape(new_content, quote=False)}\n\n"
             f"───────────────────\n\n"
-            f"_Que veux-tu faire de ce post ?_"
+            f"<i>Que veux-tu faire de ce post ?</i>"
         )
 
-        await query.edit_message_text(text, parse_mode="Markdown", reply_markup=approval_keyboard())
+        await query.edit_message_text(text, parse_mode="HTML", reply_markup=approval_keyboard())
         pending_posts[msg_id]["content"] = new_content
         pending_posts[msg_id]["theme"] = new_theme
         pending_posts[msg_id]["image_bytes"] = image_bytes
@@ -574,6 +576,8 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         "👋 *LinkedIn Automation Bot*\n\n"
         "Je génère et publie tes posts LinkedIn automatiquement.\n\n"
         "*Commandes :*\n"
+        "• `/idea <ton idée>` — je rédige le post à partir de ton idée\n"
+        "• `/new` — post guidé (type, angle, texte, visuel)\n"
         "• `/generate` — choix de l'angle puis génération\n"
         "• `/brief <sujet>` — génère sur un sujet précis\n"
         "• `/carousel [sujet]` — génère un carousel PDF\n"
@@ -710,7 +714,10 @@ def text_validation_keyboard() -> InlineKeyboardMarkup:
             InlineKeyboardButton("✅ Valider le texte", callback_data="d_text_ok"),
             InlineKeyboardButton("✏️ Modifier", callback_data="d_text_edit"),
         ],
-        [InlineKeyboardButton("❌ Refuser (annule tout)", callback_data="d_abort")],
+        [
+            InlineKeyboardButton("🔄 Régénérer", callback_data="d_text_regen"),
+            InlineKeyboardButton("❌ Annuler", callback_data="d_abort"),
+        ],
     ])
 
 
@@ -731,6 +738,115 @@ def publish_keyboard() -> InlineKeyboardMarkup:
             InlineKeyboardButton("❌ Annuler", callback_data="d_abort"),
         ],
     ])
+
+
+def format_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("📝 Texte seul", callback_data="d_fmt_text")],
+        [InlineKeyboardButton("📷 Texte + ma photo", callback_data="d_fmt_photo")],
+        [InlineKeyboardButton("📄 Texte + PDF (1 page)", callback_data="d_fmt_pdf")],
+        [InlineKeyboardButton("🎠 Texte + Carrousel", callback_data="d_fmt_carousel")],
+        [InlineKeyboardButton("❌ Annuler", callback_data="d_abort")],
+    ])
+
+
+async def cmd_idea(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """/idea <ton idée> : rédige un post à partir de ton idée, puis te demande le format."""
+    if not _is_authorized(update):
+        return
+    # Texte complet après la commande (garde les retours à la ligne)
+    parts = (update.message.text or "").split(maxsplit=1)
+    idea = parts[1].strip() if len(parts) > 1 else ""
+    if not idea:
+        await update.message.reply_text(
+            "💡 Écris ton idée après la commande, par exemple :\n\n"
+            "/idea un client passait 2 h chaque lundi à recopier ses relevés bancaires, "
+            "on a tout regroupé, il a vu un découvert arriver 3 semaines à l'avance"
+        )
+        return
+
+    draft.clear()
+    from content_generator import THEME_NAME
+    draft.update({"type": None, "idea": idea, "theme": THEME_NAME})
+    wait = await update.message.reply_text("⏳ Rédaction du post à partir de ton idée...")
+    try:
+        from content_generator import generate_from_idea
+        draft["content"] = generate_from_idea(idea)
+        draft["text_ok"] = False
+        await wait.delete()
+        await _send_draft_text(context)
+    except Exception as e:
+        await wait.edit_text(f"❌ Erreur : {e}")
+
+
+async def on_draft_text_regen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Régénère le texte du draft (depuis l'idée pour /idea, sinon un nouveau post)."""
+    query = update.callback_query
+    await query.answer()
+    if not _is_authorized(update):
+        return
+    if not draft.get("content"):
+        await query.edit_message_text("⚠️ Draft expiré. Relance /idea ou /new.")
+        return
+    await query.edit_message_reply_markup(None)
+    wait = await context.application.bot.send_message(chat_id=TELEGRAM_CHAT_ID, text="🔄 Nouvelle version en cours...")
+    try:
+        if draft.get("idea"):
+            from content_generator import generate_from_idea
+            draft["content"] = generate_from_idea(draft["idea"], previous_post=draft["content"])
+        else:
+            from content_generator import new_post
+            draft["content"], _ = new_post(previous_post=draft["content"])
+        draft["text_ok"] = False
+        await wait.delete()
+        await _send_draft_text(context)
+    except Exception as e:
+        await wait.edit_text(f"❌ Erreur : {e}")
+
+
+async def on_draft_format(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Choix du format après validation du texte (flux /idea)."""
+    query = update.callback_query
+    await query.answer()
+    if not _is_authorized(update):
+        return
+    if not draft.get("content"):
+        await query.edit_message_text("⚠️ Draft expiré. Relance /idea.")
+        return
+    draft["type"] = query.data.replace("d_fmt_", "")
+    labels = {"text": "📝 Texte seul", "photo": "📷 Texte + ma photo",
+              "pdf": "📄 Texte + PDF", "carousel": "🎠 Texte + Carrousel"}
+    await query.edit_message_text(f"Format choisi : {labels[draft['type']]}")
+
+    if draft["type"] == "text":
+        await _send_publish_summary(context)
+    elif draft["type"] == "photo":
+        draft["waiting_photo"] = True
+        await context.application.bot.send_message(
+            chat_id=TELEGRAM_CHAT_ID,
+            text="📷 Envoie-moi la photo ou la capture à publier avec le post (en image, pas en fichier).",
+        )
+    else:
+        wait = await context.application.bot.send_message(chat_id=TELEGRAM_CHAT_ID, text="⏳ Génération du visuel...")
+        try:
+            await _generate_and_send_visual(context)
+            await wait.delete()
+        except Exception as e:
+            await wait.edit_text(f"❌ Erreur visuel : {e}")
+
+
+async def receive_draft_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Reçoit la photo d'Amine pour un post « Texte + ma photo »."""
+    if not _is_authorized(update) or not draft.get("waiting_photo"):
+        return
+    photo = update.message.photo[-1]   # meilleure résolution
+    f = await context.application.bot.get_file(photo.file_id)
+    data = await f.download_as_bytearray()
+    draft["visual_bytes"] = bytes(data)
+    draft["waiting_photo"] = False
+    draft["visual_ok"] = True
+    await update.message.reply_text("✅ Photo reçue.")
+    await _send_publish_summary(context)
 
 
 async def cmd_new(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -787,22 +903,22 @@ async def on_draft_theme(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 async def _send_draft_text(context: ContextTypes.DEFAULT_TYPE) -> None:
     text = (
-        f"📝 *Texte à valider* — _{draft['theme']}_\n\n"
+        f"📝 <b>Texte à valider</b> - <i>{html.escape(draft['theme'])}</i>\n\n"
         f"───────────────────\n\n"
-        f"{draft['content']}\n\n"
+        f"{html.escape(draft['content'], quote=False)}\n\n"
         f"───────────────────"
     )
     msg = await context.application.bot.send_message(
         chat_id=TELEGRAM_CHAT_ID,
         text=text,
-        parse_mode="Markdown",
+        parse_mode="HTML",
         reply_markup=text_validation_keyboard(),
     )
     draft["text_msg_id"] = msg.message_id
 
 
 async def _send_publish_summary(context: ContextTypes.DEFAULT_TYPE) -> None:
-    type_labels = {"text": "📝 Texte seul", "pdf": "📄 Texte + PDF", "carousel": "🎠 Texte + Carrousel"}
+    type_labels = {"text": "📝 Texte seul", "photo": "📷 Texte + ma photo", "pdf": "📄 Texte + PDF", "carousel": "🎠 Texte + Carrousel"}
     await context.application.bot.send_message(
         chat_id=TELEGRAM_CHAT_ID,
         text=(
@@ -860,6 +976,14 @@ async def on_draft_text_ok(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
     draft["text_ok"] = True
     await query.edit_message_reply_markup(None)
+
+    if not draft.get("type"):
+        await context.application.bot.send_message(
+            chat_id=TELEGRAM_CHAT_ID,
+            text="✅ Texte validé. Quel format pour ce post ?",
+            reply_markup=format_keyboard(),
+        )
+        return
 
     if draft["type"] == "text":
         await _send_publish_summary(context)
@@ -999,6 +1123,9 @@ async def on_draft_publish(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     if draft["type"] == "text":
         from linkedin_poster import post_to_linkedin
         result = await post_to_linkedin(draft["content"])
+    elif draft["type"] == "photo":
+        from linkedin_poster import post_to_linkedin
+        result = await post_to_linkedin(draft["content"], image_bytes=draft.get("visual_bytes"))
     else:
         from linkedin_poster import post_carousel_to_linkedin
         title = _doc_title()
@@ -1068,6 +1195,10 @@ def build_application() -> Application:
 
     app.add_handler(CommandHandler("start", cmd_start))
     app.add_handler(CommandHandler("new", cmd_new))
+    app.add_handler(CommandHandler("idea", cmd_idea))
+    app.add_handler(CallbackQueryHandler(on_draft_text_regen, pattern="^d_text_regen$"))
+    app.add_handler(CallbackQueryHandler(on_draft_format, pattern="^d_fmt_"))
+    app.add_handler(MessageHandler(filters.PHOTO, receive_draft_photo))
     app.add_handler(draft_edit_conv)
     app.add_handler(CallbackQueryHandler(on_draft_type, pattern="^d_type_"))
     app.add_handler(CallbackQueryHandler(on_draft_theme, pattern="^d_theme_"))

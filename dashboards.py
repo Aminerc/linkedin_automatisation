@@ -24,6 +24,23 @@ def _kpi(*cards):
     return {"crop": KPI_ROW, "pins": [(KPI_PIN[c], 0.22) for c in cards]}
 
 
+# Exemple industriel (emballage carton, export Power BI 996 x 576) : marges différentes
+IND_KPI_Y = (0.147, 0.281)
+IND_CARD_X = {1: (0.036, 0.210), 2: (0.223, 0.397), 3: (0.410, 0.584), 4: (0.597, 0.771), 5: (0.784, 0.958)}
+IND_TOP_LEFT = (0.036, 0.302, 0.494, 0.593)
+IND_TOP_RIGHT = (0.506, 0.302, 0.964, 0.593)
+IND_BOTTOM_LEFT = (0.036, 0.615, 0.494, 0.906)
+IND_BOTTOM_RIGHT = (0.506, 0.615, 0.964, 0.906)
+
+
+def _ind_kpi(*cards):
+    """Recadre sur les seules cartes utiles (lisibles en carrousel), repère en haut à droite de chaque carte."""
+    x0 = IND_CARD_X[min(cards)][0] - 0.004
+    x1 = IND_CARD_X[max(cards)][1] + 0.004
+    pins = [((IND_CARD_X[c][1] - 0.022 - x0) / (x1 - x0), 0.24) for c in cards]
+    return {"crop": (x0, IND_KPI_Y[0] - 0.004, x1, IND_KPI_Y[1] + 0.004), "pins": pins}
+
+
 DASHBOARDS = {
     "finance_synthese": {
         "image": "finance_synthese.png",
@@ -105,5 +122,32 @@ DASHBOARDS = {
         "notes": ["86,9 % des livraisons à l'heure, 2,2 points de moins qu'un an plus tôt.",
                   "Retard moyen : 2,4 jours.",
                   "Chaque transporteur comparé : celui qui décroche ressort en rouge."],
+    },
+    "industrie_synthese": {
+        "image": "industrie_synthese.png",
+        "name": "Usine, synthèse (fabricant d'emballages)",
+        "about": "usine, industrie, fabrication, production réalisée contre plan, TRS, gâche, rebut, coût de la non-qualité, OTIF, livraisons à l'heure",
+        "shots": [_ind_kpi(3, 4), {"crop": IND_BOTTOM_LEFT, "pins": [TITLE_PIN]}],
+        "notes": ["Taux de gâche : 5,1 %, en hausse de 0,5 point sur un an.",
+                  "Coût de la gâche : 595 k€, 12,9 % de plus qu'un an plus tôt.",
+                  "Machine par machine : la presse P2 coûte à elle seule 129 k€ de gâche."],
+    },
+    "industrie_machines": {
+        "image": "industrie_machines.png",
+        "name": "Usine, machines et arrêts",
+        "about": "machines, TRS par machine, arrêts, pannes, calage, changement de série, maintenance, micro-arrêts, disponibilité",
+        "shots": [_ind_kpi(1, 3), {"crop": IND_BOTTOM_LEFT, "pins": [TITLE_PIN]}],
+        "notes": ["TRS : 67,9 %, sous la cible de 75 %.",
+                  "Temps de calage moyen : 55 minutes par changement de série.",
+                  "Les arrêts classés par cause : le calage pèse 1 289 heures sur l'année."],
+    },
+    "industrie_delais_stocks": {
+        "image": "industrie_delais_stocks.png",
+        "name": "Usine, délais, stocks et livraisons",
+        "about": "délais de fabrication, ordres de fabrication en retard, stock matière, couverture de stock, stock qui grossit, taux de service, trésorerie immobilisée en usine",
+        "shots": [_ind_kpi(3, 4), {"crop": IND_BOTTOM_LEFT, "pins": [TITLE_PIN]}],
+        "notes": ["Couverture du stock matière : 82 jours, 34 de plus qu'un an plus tôt.",
+                  "Valeur du stock matière : 914 k€, en hausse de 85,7 % sur un an.",
+                  "Mois par mois : on voit à partir de quand le stock s'est mis à grossir."],
     },
 }

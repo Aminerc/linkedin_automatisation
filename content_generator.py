@@ -19,6 +19,7 @@ puis un sujet sont tirés au sort en évitant les derniers utilisés.
 
 import json
 import random
+from datetime import date
 import logging
 from pathlib import Path
 from typing import Optional, Tuple
@@ -215,13 +216,27 @@ def load_prompt(theme: str) -> str:
 
     local_file = prompt_file.with_name(prompt_file.stem + ".local.md")
     if local_file.exists():
-        return local_file.read_text(encoding="utf-8").strip()
+        return local_file.read_text(encoding="utf-8").strip() + _date_context()
 
     if not prompt_file.exists():
         raise FileNotFoundError(
             f"Fichier prompt introuvable pour '{theme}' → {prompt_file}"
         )
-    return prompt_file.read_text(encoding="utf-8").strip()
+    return prompt_file.read_text(encoding="utf-8").strip() + _date_context()
+
+
+_MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet",
+         "août", "septembre", "octobre", "novembre", "décembre"]
+
+
+def _date_context() -> str:
+    """Date du jour injectée dans chaque prompt : évite d'annoncer au futur une échéance déjà passée."""
+    d = date.today()
+    return (
+        f"\n\n\nDATE DU JOUR : {d.day} {_MOIS[d.month - 1]} {d.year}.\n"
+        "Toute échéance déjà passée s'écrit au présent ou au passé (« obligatoire depuis septembre 2026 »), "
+        "jamais au futur. N'annonce comme à venir que ce qui est postérieur à cette date."
+    )
 
 
 def pick_theme() -> str:
@@ -362,8 +377,9 @@ def _call_llm(system_prompt: str, user_message: str, force_provider: Optional[st
 MAX_POST_CHARS = 1000
 
 
-def _enforce_length(post: str, system_prompt: str) -> str:
+def _enforce_length(post: str, system_prompt: str, limit: int = MAX_POST_CHARS) -> str:
     """Si le post dépasse la limite, demande à Claude de le resserrer (une seule fois)."""
+    MAX_POST_CHARS = limit
     if len(post) <= MAX_POST_CHARS:
         return post
     logger.info(f"Post trop long ({len(post)} signes) : resserrage")
@@ -429,6 +445,45 @@ def generate_post(theme: Optional[str] = None, custom_brief: Optional[str] = Non
     post = _enforce_length(post, system_prompt)
     logger.info(f"Post généré ({len(post.split())} mots) via {provider.upper()}")
     return post, theme
+
+
+# ─── Post à partir d'une idée d'Amine (/idea) ────────────────────────────────
+
+IDEA_MAX_CHARS = 1300
+
+IDEA_INSTRUCTIONS = (
+    "MODE IDÉE : Amine te donne une idée de post, parfois en vrac (notes, mots-clés, une scène vécue).\n"
+    "Transforme-la en post LinkedIn prêt à publier, à la première personne.\n\n"
+    "RÈGLES DE CE MODE (elles remplacent la consigne de longueur et de type du prompt) :\n"
+    "- Tu n'ajoutes AUCUN fait, chiffre, client, lieu ou anecdote absent de l'idée. S'il manque un détail, "
+    "reste simple sur ce point plutôt que d'inventer.\n"
+    "- Garde les mots d'Amine quand ils sont forts et concrets.\n"
+    "- Les 2 premières lignes sont cruciales : ligne 1 = une scène, un chiffre ou un avis, moins de 12 mots. "
+    "Ligne 2 = une relance qui donne envie de cliquer sur « voir plus ».\n"
+    "- Commencer par « Je » est autorisé si l'idée est une expérience vécue.\n"
+    "- 700 à 1300 signes, hashtags compris. Phrases courtes, une idée par ligne, une ligne vide entre chaque bloc.\n"
+    "- Fin : UNE question facile à répondre en une ligne OU une invitation à écrire en message privé, jamais les deux.\n"
+    "- 2 à 3 hashtags sur la dernière ligne.\n"
+    "- Retourne uniquement le texte du post."
+)
+
+
+def generate_from_idea(idea: str, previous_post: Optional[str] = None) -> str:
+    """Rédige un post à partir d'une idée libre d'Amine. previous_post : version à ne pas reproduire."""
+    system_prompt = load_prompt(THEME_NAME)
+    user_message = f"{IDEA_INSTRUCTIONS}\n\nIDÉE D'AMINE :\n{idea}"
+    if previous_post:
+        user_message += (
+            "\n\nVERSION PRÉCÉDENTE, refusée par Amine :\n"
+            f"{previous_post}\n\n"
+            "Écris une version vraiment différente : autre accroche, autre angle, autre structure. "
+            "Ne reprends aucune phrase."
+        )
+    logger.info(f"Post depuis une idée | {idea[:80]}...")
+    post, provider = _call_llm(system_prompt, user_message, force_provider="claude")
+    post = _enforce_length(post, system_prompt, IDEA_MAX_CHARS)
+    logger.info(f"Post idée généré ({len(post)} signes) via {provider.upper()}")
+    return post
 
 
 # ─── Édition ciblée ───────────────────────────────────────────────────────────

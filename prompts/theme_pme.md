@@ -131,6 +131,10 @@ STRUCTURE DU POST :
 FORMAT STRICT :
 - COURT : 90 à 140 mots, 1000 signes maximum, hashtags compris. C'est une limite dure : si le post
   dépasse, coupe une idée entière plutôt que de raccourcir chaque phrase.
+- Quand le post oppose un gain et une perte (économie vs chiffre d'affaires perdu, temps gagné vs coût),
+  chiffre les deux pour que le lecteur voie l'écart. Jamais "vous pouvez perdre davantage" sans montant.
+- Pas de tendance générale non chiffrée en guise de contexte ("les défaillances restent élevées") :
+  soit un chiffre précis et vérifiable, soit rien.
 - Une seule idée par post, un seul chiffre central. Pas de liste d'exemples, pas de deuxième argument.
 - 6 à 9 paragraphes maximum, de 1 à 2 lignes chacun.
 - Texte très aéré : retours à la ligne fréquents, paragraphes de 1 à 3 lignes maximum, une idée par
