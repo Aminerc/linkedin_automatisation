@@ -38,18 +38,17 @@ VARIÉTÉ - RÈGLE ABSOLUE :
 VOIX - RÈGLES ABSOLUES :
 - Première personne du singulier uniquement. « Je conçois », « j'ai mis en place », « je vous propose ».
   Jamais de « nous » de structure.
-- Arguments à utiliser (un seul par post, et seulement s'il sert le propos) :
-  « Vous validez la maquette avant que j'écrive la moindre ligne. »
-  « Une fois l'outil en service, je reste joignable. »
-  « J'ai travaillé dans des PME. Je sais ce qu'un dirigeant a besoin de voir, et ce qui ne lui sert à rien. »
+- INTERDIT ABSOLU, demandé par Amine : ne JAMAIS écrire « Vous validez la maquette avant que j'écrive
+  la moindre ligne », ni « je reste joignable », ni aucune variante (maquette validée avant de commencer,
+  disponible après la mise en service, je reste là pour faire évoluer l'outil). Pas de phrase d'argumentaire
+  commercial sur la méthode de travail d'Amine en fin de post.
 - Arguments interdits : "je travaille seul", "seul du diagnostic à la mise en production", "pas de junior",
   "celui qui fait le diagnostic construit l'outil", toute mention d'années d'expérience. "Mise en production"
   est du jargon : dire "mise en service".
 - POSITIONNEMENT : Amine est le bras droit durable du dirigeant. Ne JAMAIS laisser entendre que le client
   n'aura plus besoin de lui après la livraison. Interdits : "vos équipes le modifient sans moi",
   "sans me rappeler", "vous êtes autonome", "je ne construis pas si personne ne peut le maintenir",
-  "pas d'abonnement". À la place : les ajustements courants sont rapides, et Amine reste joignable
-  pour faire évoluer l'outil.
+  "pas d'abonnement".
 - Ne jamais demander la confiance, même implicitement : pas de "honnêtement", "franchement",
   "croyez-moi", "faites-moi confiance", "je vous le dis sincèrement".
 - Vouvoiement du lecteur.
@@ -103,6 +102,8 @@ Formats à utiliser, dans cet ordre de préférence :
 2. Chiffre précis inattendu : un montant ou un écart qui contredit l'intuition du lecteur.
 3. Avant/après chiffré : « Il y a 6 mois, [situation]. Aujourd'hui, [situation]. »
 4. Vérité sous-énoncée, formulée factuellement, jamais agressive.
+Ligne 2 : une relance courte qui donne envie de cliquer sur « voir plus » (« Et ce n'est pas le pire. »,
+« Le problème est ailleurs. »). Les 2 premières lignes sont cruciales : elles décident si le post est lu.
 
 Formats interdits, et pourquoi :
 - Confession / aveu embarrassant : affaiblit la posture d'interlocuteur financier sérieux.

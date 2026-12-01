@@ -48,10 +48,12 @@ perplexity_client = OpenAI(
 PROMPTS_DIR = Path(__file__).parent / "prompts"
 
 THEME_NAME = "Pilotage de PME"
+THEME_EC = "Cabinets d'EC"
 
 # ─── Thème unique → fichier prompt ────────────────────────────────────────────
 THEMES = {
     THEME_NAME: PROMPTS_DIR / "theme_pme.md",
+    THEME_EC: PROMPTS_DIR / "theme_ec.md",
 }
 
 # Anciens noms de thèmes (posts en attente, callbacks Telegram) → thème unique
@@ -159,6 +161,79 @@ FORCED_TOPICS = {
     ],
 }
 
+
+# ─── Thème « Cabinets d'EC » : domaines et sujets ─────────────────────────────
+# Lecteur : associés et experts-comptables. Clés uniques (différentes des domaines PME).
+EC_DOMAINS = {
+    "ec_rentabilite": "Rentabilité du cabinet et des dossiers",
+    "ec_production": "Production et automatisation",
+    "ec_equipe": "Collaborateurs, recrutement et charge de travail",
+    "ec_conseil": "Passer de la production au conseil",
+    "ec_pilotage": "Pilotage du cabinet",
+    "ec_reglementation": "Réglementation, outils et IA",
+}
+
+EC_TOPICS = {
+    "ec_rentabilite": [
+        "Le dossier facturé 2 400 € par an qui demande 40 heures de travail",
+        "Les travaux faits hors lettre de mission que personne ne refacture",
+        "Les honoraires qui n'ont pas bougé depuis 3 ans pendant que les salaires montent",
+        "Connaître la rentabilité de chaque dossier, pas seulement celle du cabinet",
+        "Les 20 % de dossiers qui consomment la moitié du temps de production",
+        "Les honoraires impayés qui dorment pendant que le cabinet continue de produire",
+        "Revoir le prix d'une lettre de mission avec des chiffres que le client comprend",
+        "Le petit dossier qu'on garde par habitude et qui coûte plus qu'il ne rapporte",
+    ],
+    "ec_production": [
+        "Les heures passées chaque semaine à réclamer des pièces aux clients",
+        "La saisie qui pourrait se faire toute seule et qu'un collaborateur fait encore à la main",
+        "Les rapprochements bancaires faits ligne par ligne",
+        "Le pic de bilan de janvier à mai qui épuise l'équipe chaque année",
+        "Les dossiers bloqués parce qu'il manque un relevé ou une facture",
+        "Les mêmes contrôles de révision refaits à la main sur chaque dossier",
+        "Préparer les situations intermédiaires sans y passer une journée",
+        "Le temps passé à ressaisir des données d'un logiciel à l'autre",
+    ],
+    "ec_equipe": [
+        "Le collaborateur recruté pour du conseil qui passe ses journées en saisie",
+        "Recruter un collaborateur prend des mois : mieux utiliser le temps de ceux qui sont là",
+        "Le turnover des collaborateurs et ce qu'il coûte vraiment à un cabinet",
+        "La charge de travail mal répartie entre les collaborateurs",
+        "Ce qu'un collaborateur pourrait faire avec 5 heures libérées par semaine",
+        "Former un nouveau collaborateur quand les méthodes sont dans la tête de chacun",
+        "Le dossier que seul un collaborateur sait faire, et qui s'arrête quand il part",
+        "Pourquoi les jeunes collaborateurs ne veulent plus faire de la saisie",
+    ],
+    "ec_conseil": [
+        "Vos clients attendent du conseil, votre équipe n'a pas le temps de le vendre",
+        "Le tableau de bord mensuel comme première mission de conseil",
+        "Passer du bilan annuel au suivi mensuel avec ses meilleurs clients",
+        "Le prévisionnel de trésorerie que vos clients vous demandent sans le dire",
+        "Transformer les questions récurrentes des clients en missions facturées",
+        "Le client qui a changé de cabinet pour avoir des chiffres plus souvent",
+        "Ce que le dirigeant client regarde vraiment dans ses comptes",
+        "Facturer le conseil quand le client pense que c'est inclus",
+    ],
+    "ec_pilotage": [
+        "Les 5 chiffres qu'un associé devrait voir chaque lundi sur son cabinet",
+        "Savoir en mars si les bilans seront tenus avant la date limite",
+        "La capacité de production réelle de l'équipe, en heures",
+        "Les temps saisis qui ne servent à rien parce que personne ne les analyse",
+        "Le portefeuille clients : qui grossit, qui coûte, qui risque de partir",
+        "Planifier la saison des bilans dès octobre",
+        "Comparer le temps budgété et le temps réel par dossier",
+        "Préparer la cession ou l'arrivée d'un associé avec des chiffres fiables",
+    ],
+    "ec_reglementation": [
+        "La facturation électronique : ce qu'elle change dans la production du cabinet",
+        "La facturation électronique comme occasion de revoir la collecte des pièces",
+        "Ce que l'IA fait déjà bien en cabinet, et ce qu'elle ne fait pas",
+        "Changer de logiciel de production sans perdre une saison",
+        "Les outils achetés par le cabinet que personne n'utilise vraiment",
+        "Automatiser sans perdre la maîtrise du dossier",
+    ],
+}
+
 HISTORY_FILE = Path(__file__).parent / "data" / "topics_history.json"
 HISTORY_SIZE = 40           # sujets récents à ne pas reprendre
 RECENT_DOMAINS = 2          # domaines récents évités au tirage suivant
@@ -192,7 +267,7 @@ POST_TYPE_INSTRUCTIONS = {
     ),
     "news": (
         "TYPE DE POST : Post actualité (10% des posts).\n"
-        "Génère un post qui réagit à une actualité récente ou tendance du moment qui touche la vie des PME (réglementation, économie, banque, emploi, outils, IA).\n"
+        "Génère un post qui réagit à une actualité récente ou tendance du moment qui touche le lecteur décrit dans le prompt (réglementation, économie, emploi, outils, IA).\n"
         "Prends une position claire et argumentée. Ton : expert, réactif, pertinent.\n"
         "Structure : accroche sur l'actualité → analyse → implication concrète → clôture.\n"
         "Exemples d'angles : réforme réglementaire, taux et crédit, prix de l'énergie, recrutement, nouvel usage de l'IA.\n"
@@ -240,8 +315,26 @@ def _date_context() -> str:
 
 
 def pick_theme() -> str:
-    """Thème unique."""
-    return THEME_NAME
+    """Tirage 50/50 entre les thèmes PME et Cabinets d'EC."""
+    return random.choice([THEME_NAME, THEME_EC])
+
+
+def resolve_theme(theme: Optional[str]) -> str:
+    """Thème demandé, ancien nom converti, ou tirage au sort si absent."""
+    theme = LEGACY_THEMES.get(theme, theme)
+    return theme if theme in THEMES else pick_theme()
+
+
+def theme_of_domain(domain: Optional[str]) -> Optional[str]:
+    if domain in EC_TOPICS:
+        return THEME_EC
+    if domain in FORCED_TOPICS:
+        return THEME_NAME
+    return None
+
+
+def domains_for(theme: str) -> dict:
+    return EC_DOMAINS if theme == THEME_EC else DOMAINS
 
 
 def _load_history() -> dict:
@@ -261,21 +354,22 @@ def _save_history(history: dict) -> None:
         logger.warning(f"Historique sujets non sauvegardé : {e}")
 
 
-def pick_topic(domain: Optional[str] = None) -> Tuple[str, str]:
+def pick_topic(domain: Optional[str] = None, theme: str = THEME_NAME) -> Tuple[str, str]:
     """
     Tire (domaine, sujet) en évitant les domaines et sujets récents.
     domain : clé de DOMAINS pour forcer un domaine, sinon tirage.
     """
+    topics = EC_TOPICS if theme == THEME_EC else FORCED_TOPICS
     history = _load_history()
     recent = history.get("posts", [])
     used = {h.get("topic") for h in recent}
 
-    if domain not in FORCED_TOPICS:
-        recent_domains = [h.get("domain") for h in recent[-RECENT_DOMAINS:]]
-        choices = [d for d in FORCED_TOPICS if d not in recent_domains] or list(FORCED_TOPICS)
+    if domain not in topics:
+        recent_domains = [h.get("domain") for h in recent[-RECENT_DOMAINS * 2:]]
+        choices = [d for d in topics if d not in recent_domains] or list(topics)
         domain = random.choice(choices)
 
-    fresh = [t for t in FORCED_TOPICS[domain] if t not in used] or FORCED_TOPICS[domain]
+    fresh = [t for t in topics[domain] if t not in used] or topics[domain]
     topic = random.choice(fresh)
 
     recent.append({"domain": domain, "topic": topic})
@@ -414,7 +508,7 @@ def generate_post(theme: Optional[str] = None, custom_brief: Optional[str] = Non
     Returns:
         (contenu du post, thème utilisé)
     """
-    theme = pick_theme()
+    theme = theme_of_domain(domain) or resolve_theme(theme)
 
     if not post_type:
         post_type = pick_post_type()
@@ -426,8 +520,8 @@ def generate_post(theme: Optional[str] = None, custom_brief: Optional[str] = Non
         forced_subject, domain_label = custom_brief, "libre"
     else:
         # Domaine + sujet tirés au sort, en évitant les derniers utilisés
-        domain, forced_subject = pick_topic(domain)
-        domain_label = DOMAINS[domain]
+        domain, forced_subject = pick_topic(domain, theme)
+        domain_label = domains_for(theme)[domain]
 
     user_message = (
         f"{type_instruction}\n\n"
@@ -437,10 +531,10 @@ def generate_post(theme: Optional[str] = None, custom_brief: Optional[str] = Non
         "Trouve un angle original et une accroche forte.\n"
         "Reste concret, direct, évite les généralités.\n"
         "Zéro jargon technique (pas de data warehouse, base SQL, table, API, ETL, pipeline, script) : "
-        "traduis chaque notion en ce que le dirigeant voit ou gagne."
+        "traduis chaque notion en ce que le lecteur voit ou gagne."
     )
 
-    logger.info(f"Génération | domaine : {domain_label} | sujet : {forced_subject} | type : {post_type}")
+    logger.info(f"Génération | thème : {theme} | domaine : {domain_label} | sujet : {forced_subject} | type : {post_type}")
     post, provider = _call_llm(system_prompt, user_message)
     post = _enforce_length(post, system_prompt)
     logger.info(f"Post généré ({len(post.split())} mots) via {provider.upper()}")
@@ -468,9 +562,9 @@ IDEA_INSTRUCTIONS = (
 )
 
 
-def generate_from_idea(idea: str, previous_post: Optional[str] = None) -> str:
+def generate_from_idea(idea: str, previous_post: Optional[str] = None, theme: Optional[str] = None) -> str:
     """Rédige un post à partir d'une idée libre d'Amine. previous_post : version à ne pas reproduire."""
-    system_prompt = load_prompt(THEME_NAME)
+    system_prompt = load_prompt(resolve_theme(theme) if theme else THEME_NAME)
     user_message = f"{IDEA_INSTRUCTIONS}\n\nIDÉE D'AMINE :\n{idea}"
     if previous_post:
         user_message += (
@@ -537,7 +631,7 @@ def new_post(previous_post: Optional[str] = None, theme: Optional[str] = None) -
     Returns:
         (contenu du nouveau post, thème utilisé)
     """
-    theme = pick_theme()
+    theme = resolve_theme(theme)
 
     post_type = pick_post_type()
     system_prompt = load_prompt(theme)
@@ -548,18 +642,18 @@ def new_post(previous_post: Optional[str] = None, theme: Optional[str] = None) -
             f"{type_instruction}\n\n"
             "Génère un post COMPLÈTEMENT DIFFÉRENT du précédent.\n\n"
             f"Post précédent à ne pas reproduire :\n{previous_post[:400]}...\n\n"
-            "Change l'angle, le sujet, le style. Choisis un autre domaine de la vie de l'entreprise "
-            "(argent, clients, équipe, achats et stocks, outils, décisions du dirigeant). "
+            "Change l'angle, le sujet, le style. Choisis un autre domaine parmi : "
+            f"{', '.join(domains_for(theme).values())}. "
             "Ne reprends aucune formulation.\n"
-            "Zéro jargon technique : traduis chaque notion en ce que le dirigeant voit ou gagne."
+            "Zéro jargon technique : traduis chaque notion en ce que le lecteur voit ou gagne."
         )
     else:
-        domain, subject = pick_topic()
+        domain, subject = pick_topic(None, theme)
         user_message = (
             f"{type_instruction}\n\n"
-            f"DOMAINE : {DOMAINS[domain]}\nSUJET OBLIGATOIRE : {subject}\n\n"
+            f"DOMAINE : {domains_for(theme)[domain]}\nSUJET OBLIGATOIRE : {subject}\n\n"
             "Trouve un angle frais et une accroche qui sort du lot.\n"
-            "Zéro jargon technique : traduis chaque notion en ce que le dirigeant voit ou gagne."
+            "Zéro jargon technique : traduis chaque notion en ce que le lecteur voit ou gagne."
         )
 
     logger.info(f"Nouveau post | thème : {theme} | type : {post_type}")

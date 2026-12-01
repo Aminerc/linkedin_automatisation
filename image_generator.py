@@ -69,6 +69,8 @@ def _font(kind: str, size: int):
 
 def _kicker_for_theme(theme: str) -> str:
     """Repli si Claude ne fournit pas de bandeau (le bandeau suit normalement le sujet du post)."""
+    if theme and "EC" in theme:
+        return "CABINETS D'EXPERTISE COMPTABLE"
     return "PILOTAGE DE PME"
 
 
@@ -93,7 +95,7 @@ RÈGLES :
 - TITRE décrit le problème ou son coût, jamais la solution ni un conseil. Le lecteur doit s'y reconnaître.
 - Pas de point final au TITRE.
 - Uniquement des chiffres présents dans le post, jamais un chiffre inventé.
-- Vouvoiement, zéro jargon technique, aucun tiret cadratin, aucun emoji, jamais "PME type"."""
+- Vouvoiement, zéro jargon technique, aucun tiret cadratin, aucun emoji, jamais "PME type" ni "cabinet type"."""
         keys = {"KICKER": "kicker", "TITRE": "title", "CHIFFRE": "figure", "LEGENDE": "figure_label", "LÉGENDE": "figure_label"}
         for attempt in (1, 2):
             resp = client.messages.create(
@@ -212,16 +214,19 @@ def generate_post_image(theme: str, post_content: str = "") -> bytes:
     # 2. Le chiffre : la preuve, en appui, dans la colonne de gauche
     if data.get("figure"):
         y = max(y + 40, 600)
-        d.rectangle([M, y + 8, M + 8, y + 210], fill=ACCENT)
         fs = _fit(d, data["figure"], "black", 92, 56, col_w - 40, 1)
         d.text((M + 36, y), data["figure"], font=_font("black", fs), fill=PRIMARY)
+        end = y + int(fs * 1.12)
         if data.get("figure_label"):
-            _block(d, data["figure_label"], M + 36, y + int(fs * 1.12), _font("semibold", 30), 40, INK, col_w - 40, 3)
+            end = _block(d, data["figure_label"], M + 36, end, _font("semibold", 32), 42, INK, col_w - 40, 3)
+        # Trait vert : exactement à la hauteur du chiffre et de sa légende
+        d.rectangle([M, y + 14, M + 8, end - 4], fill=ACCENT)
 
     # Étiquette nom
     d.rounded_rectangle([M, H - 236, M + 440, H - 132], radius=20, fill=INK)
     d.text((M + 32, H - 214), BRAND_NAME, font=_font("bold", 30), fill=WHITE)
-    d.text((M + 32, H - 172), "Pilotage financier et outils pour PME", font=_font("regular", 22), fill=ACCENT)
+    tagline = "Rentabilité des cabinets comptables" if theme and "EC" in theme else "Pilotage financier et outils pour PME"
+    d.text((M + 32, H - 172), tagline, font=_font("regular", 22), fill=ACCENT)
     d.text((M, H - 80), "Optifin Data", font=_font("semibold", 24), fill=PRIMARY)
 
     buf = io.BytesIO()

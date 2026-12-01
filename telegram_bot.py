@@ -75,7 +75,7 @@ def carousel_keyboard() -> InlineKeyboardMarkup:
     ])
 
 
-# Thème unique "Pilotage de PME" : on choisit seulement un angle (ou la surprise)
+# Deux publics : PME et cabinets d'expertise comptable. On choisit le public, puis l'angle (ou la surprise).
 DOMAIN_BUTTONS = [
     ("💰 Argent & marges", "argent"),
     ("🤝 Clients & ventes", "clients"),
@@ -84,29 +84,66 @@ DOMAIN_BUTTONS = [
     ("⚙️ Outils & temps gagné", "outils"),
     ("🧭 Décisions dirigeant", "dirigeant"),
 ]
-DOMAIN_LABELS = {key: label for label, key in DOMAIN_BUTTONS}
+EC_DOMAIN_BUTTONS = [
+    ("💶 Rentabilité dossiers", "ec_rentabilite"),
+    ("⚙️ Production & automatisation", "ec_production"),
+    ("👥 Collaborateurs", "ec_equipe"),
+    ("💡 Vers le conseil", "ec_conseil"),
+    ("📊 Pilotage du cabinet", "ec_pilotage"),
+    ("📜 Réglementation & IA", "ec_reglementation"),
+]
+DOMAIN_LABELS = {key: label for label, key in DOMAIN_BUTTONS + EC_DOMAIN_BUTTONS}
+AUDIENCE_LABELS = {"pme": "🏢 PME", "ec": "📊 Cabinets d'EC"}
 # Anciens boutons encore affichés dans le chat
-LEGACY_DOMAINS = {"finance": "argent", "tech": "outils", "random": None}
+LEGACY_DOMAINS = {"finance": "argent", "tech": "outils"}
 
 
-def _domain_from_callback(data: str, prefix: str) -> Optional[str]:
+def _audience_theme(aud: str) -> Optional[str]:
+    from content_generator import THEME_EC, THEME_NAME
+    return {"pme": THEME_NAME, "ec": THEME_EC}.get(aud)
+
+
+def _parse_choice(data: str, prefix: str):
+    """
+    Lit un bouton de choix. Retourne (étape, thème, domaine) :
+      ("audience", thème, None)  -> afficher les angles de ce public
+      ("go", thème|None, domaine|None) -> générer
+    """
+    from content_generator import theme_of_domain
     key = data[len(prefix):]
+    if key.startswith("aud_"):
+        return "audience", _audience_theme(key[4:]), None
+    if key.startswith("rnd_"):
+        return "go", _audience_theme(key[4:]), None
+    if key == "random":
+        return "go", None, None
     key = LEGACY_DOMAINS.get(key, key)
-    return key if key in DOMAIN_LABELS else None
+    return "go", theme_of_domain(key), (key if key in DOMAIN_LABELS else None)
 
 
-def _domain_keyboard(prefix: str) -> InlineKeyboardMarkup:
+def _audience_keyboard(prefix: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("🏢 PME", callback_data=prefix + "aud_pme"),
+         InlineKeyboardButton("📊 Cabinets d'EC", callback_data=prefix + "aud_ec")],
+        [InlineKeyboardButton("🎲 Surprise (l'un ou l'autre)", callback_data=prefix + "random")],
+    ])
+
+
+def _domain_keyboard(prefix: str, theme: Optional[str] = None) -> InlineKeyboardMarkup:
+    from content_generator import THEME_EC
+    buttons = EC_DOMAIN_BUTTONS if theme == THEME_EC else DOMAIN_BUTTONS
+    aud = "ec" if theme == THEME_EC else "pme"
     rows = [
-        [InlineKeyboardButton(DOMAIN_BUTTONS[i][0], callback_data=prefix + DOMAIN_BUTTONS[i][1]),
-         InlineKeyboardButton(DOMAIN_BUTTONS[i + 1][0], callback_data=prefix + DOMAIN_BUTTONS[i + 1][1])]
-        for i in range(0, len(DOMAIN_BUTTONS), 2)
+        [InlineKeyboardButton(buttons[i][0], callback_data=prefix + buttons[i][1]),
+         InlineKeyboardButton(buttons[i + 1][0], callback_data=prefix + buttons[i + 1][1])]
+        for i in range(0, len(buttons), 2)
     ]
-    rows.append([InlineKeyboardButton("🎲 Surprise (recommandé)", callback_data=prefix + "random")])
+    rows.append([InlineKeyboardButton("🎲 Surprise (recommandé)", callback_data=prefix + "rnd_" + aud)])
     return InlineKeyboardMarkup(rows)
 
 
 def theme_keyboard() -> InlineKeyboardMarkup:
-    return _domain_keyboard("theme_")
+    return _audience_keyboard("theme_")
 
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -250,7 +287,13 @@ async def on_theme_selected(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         await query.answer("⛔ Non autorisé.", show_alert=True)
         return
 
-    domain = _domain_from_callback(query.data, "theme_")
+    step, theme, domain = _parse_choice(query.data, "theme_")
+    if step == "audience":
+        await query.edit_message_text(
+            f"{AUDIENCE_LABELS['ec' if 'EC' in theme else 'pme']} : quel angle ?",
+            reply_markup=_domain_keyboard("theme_", theme),
+        )
+        return
     label = DOMAIN_LABELS.get(domain, "🎲 Surprise")
 
     await query.edit_message_text(
@@ -262,7 +305,7 @@ async def on_theme_selected(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         from content_generator import generate_post
         from image_generator import generate_post_image
 
-        content, theme_used = generate_post(domain=domain)
+        content, theme_used = generate_post(theme=theme, domain=domain)
 
         image_bytes: Optional[bytes] = None
         try:
@@ -596,7 +639,7 @@ async def cmd_generate(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     if not _is_authorized(update):
         return
     await update.message.reply_text(
-        "📝 *Quel angle pour ce post ?*",
+        "📝 *Pour qui est ce post ?*",
         parse_mode="Markdown",
         reply_markup=theme_keyboard(),
     )
@@ -705,7 +748,7 @@ def type_keyboard() -> InlineKeyboardMarkup:
 
 
 def draft_theme_keyboard() -> InlineKeyboardMarkup:
-    return _domain_keyboard("d_theme_")
+    return _audience_keyboard("d_theme_")
 
 
 def text_validation_keyboard() -> InlineKeyboardMarkup:
@@ -766,17 +809,35 @@ async def cmd_idea(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
 
     draft.clear()
-    from content_generator import THEME_NAME
-    draft.update({"type": None, "idea": idea, "theme": THEME_NAME})
-    wait = await update.message.reply_text("⏳ Rédaction du post à partir de ton idée...")
+    draft.update({"type": None, "idea": idea})
+    await update.message.reply_text(
+        "💡 Idée reçue. Pour qui est ce post ?",
+        reply_markup=InlineKeyboardMarkup([[
+            InlineKeyboardButton("🏢 Dirigeants de PME", callback_data="idea_aud_pme"),
+            InlineKeyboardButton("📊 Cabinets d'EC", callback_data="idea_aud_ec"),
+        ]]),
+    )
+
+
+async def on_idea_audience(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Rédige le post /idea pour le public choisi."""
+    query = update.callback_query
+    await query.answer()
+    if not _is_authorized(update):
+        return
+    if not draft.get("idea"):
+        await query.edit_message_text("⚠️ Idée expirée. Relance /idea.")
+        return
+    draft["theme"] = _audience_theme(query.data.replace("idea_aud_", ""))
+    await query.edit_message_text(f"⏳ Rédaction du post pour : {draft['theme']}...")
     try:
         from content_generator import generate_from_idea
-        draft["content"] = generate_from_idea(idea)
+        draft["content"] = generate_from_idea(draft["idea"], theme=draft["theme"])
         draft["text_ok"] = False
-        await wait.delete()
+        await query.delete_message()
         await _send_draft_text(context)
     except Exception as e:
-        await wait.edit_text(f"❌ Erreur : {e}")
+        await query.edit_message_text(f"❌ Erreur : {e}")
 
 
 async def on_draft_text_regen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -793,10 +854,10 @@ async def on_draft_text_regen(update: Update, context: ContextTypes.DEFAULT_TYPE
     try:
         if draft.get("idea"):
             from content_generator import generate_from_idea
-            draft["content"] = generate_from_idea(draft["idea"], previous_post=draft["content"])
+            draft["content"] = generate_from_idea(draft["idea"], previous_post=draft["content"], theme=draft.get("theme"))
         else:
             from content_generator import new_post
-            draft["content"], _ = new_post(previous_post=draft["content"])
+            draft["content"], _ = new_post(previous_post=draft["content"], theme=draft.get("theme"))
         draft["text_ok"] = False
         await wait.delete()
         await _send_draft_text(context)
@@ -868,7 +929,7 @@ async def on_draft_type(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     draft["type"] = query.data.replace("d_type_", "")
     labels = {"text": "📝 Texte seul", "pdf": "📄 Texte + PDF", "carousel": "🎠 Texte + Carrousel"}
     await query.edit_message_text(
-        f"{labels[draft['type']]}\n\n*Quel angle ?*",
+        f"{labels[draft['type']]}\n\n*Pour qui ?*",
         parse_mode="Markdown",
         reply_markup=draft_theme_keyboard(),
     )
@@ -883,15 +944,19 @@ async def on_draft_theme(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         await query.edit_message_text("⚠️ Draft expiré. Relance `/new`.", parse_mode="Markdown")
         return
 
-    from content_generator import THEME_NAME
-    domain = _domain_from_callback(query.data, "d_theme_")
-    draft["theme"] = THEME_NAME
+    step, theme, domain = _parse_choice(query.data, "d_theme_")
+    if step == "audience":
+        await query.edit_message_text(
+            f"{AUDIENCE_LABELS['ec' if 'EC' in theme else 'pme']} : quel angle ?",
+            reply_markup=_domain_keyboard("d_theme_", theme),
+        )
+        return
     draft["domain"] = domain
 
     await query.edit_message_text("⏳ _Génération du texte..._", parse_mode="Markdown")
     try:
         from content_generator import generate_post
-        content, _ = generate_post(domain=draft.get("domain"))
+        content, draft["theme"] = generate_post(theme=theme, domain=domain)
         draft["content"] = content
         draft["text_ok"] = False
         draft["visual_ok"] = False
@@ -1196,6 +1261,7 @@ def build_application() -> Application:
     app.add_handler(CommandHandler("start", cmd_start))
     app.add_handler(CommandHandler("new", cmd_new))
     app.add_handler(CommandHandler("idea", cmd_idea))
+    app.add_handler(CallbackQueryHandler(on_idea_audience, pattern="^idea_aud_"))
     app.add_handler(CallbackQueryHandler(on_draft_text_regen, pattern="^d_text_regen$"))
     app.add_handler(CallbackQueryHandler(on_draft_format, pattern="^d_fmt_"))
     app.add_handler(MessageHandler(filters.PHOTO, receive_draft_photo))

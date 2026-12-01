@@ -76,6 +76,28 @@ CAROUSEL_TOPICS = [
     "Grandir trop vite : quand la croissance vide la trésorerie",
 ]
 
+# Sujets de carrousel pour le thème « Cabinets d'EC » (lecteur : associés)
+CAROUSEL_TOPICS_EC = [
+    "Les dossiers qui coûtent plus qu'ils ne rapportent au cabinet",
+    "Les travaux hors lettre de mission que personne ne refacture",
+    "Les heures perdues chaque semaine à réclamer des pièces aux clients",
+    "Les tâches de production qui peuvent se faire toutes seules",
+    "Libérer du temps de collaborateur pour le conseil",
+    "Passer du bilan annuel au tableau de bord mensuel pour ses clients",
+    "Les chiffres qu'un associé devrait voir chaque lundi sur son cabinet",
+    "Préparer la saison des bilans avant qu'elle commence",
+    "Revoir le prix des lettres de mission avec des chiffres",
+    "La facturation électronique comme occasion de revoir la production",
+]
+
+
+def tagline_for(theme: Optional[str]) -> str:
+    """Ligne sous le nom d'Amine, selon le public visé."""
+    if theme and "EC" in theme:
+        return "Rentabilité des cabinets comptables"
+    return "Pilotage financier et outils pour PME"
+
+
 # ─── Charte Ocean Breeze ──────────────────────────────────────────────────────
 INK = colors.HexColor("#2F4858")
 PRIMARY = colors.HexColor("#336699")
@@ -127,7 +149,7 @@ Retourne un JSON strict, exactement ces clés :
   "checklist": ["5 situations courtes à cocher, 55 caractères max chacune, formulées comme des constats"],
   "score_rule": "ex : Deux cases ou plus : votre reporting vous coûte déjà. (65 caractères max)",
   "signoff": "2 phrases à la 1re personne : ce que tu fais pour les dirigeants, puis une invitation précise liée au diagnostic. 230 caractères max",
-  "dashboard": "la clé du tableau de bord de démonstration le plus proche du sujet, ou null"
+  "dashboard": "la clé du tableau de bord de démonstration le plus proche du sujet, ou null. Pour un cabinet comptable, ces tableaux montrent ce que le cabinet peut livrer à ses clients en mission de conseil"
 }}
 
 Formes possibles de "exhibit" :
@@ -245,10 +267,11 @@ def _system_prompt(theme: str) -> str:
 
 def generate_carousel_content(theme: Optional[str] = None, custom_brief: Optional[str] = None) -> dict:
     """Génère un carrousel complet sur un sujet (tiré au sort ou fourni)."""
-    from content_generator import THEME_NAME, pick_from
+    from content_generator import THEME_EC, pick_from, resolve_theme
 
-    theme = THEME_NAME
-    subject = custom_brief or pick_from(CAROUSEL_TOPICS, "carousels")
+    theme = resolve_theme(theme)
+    pool = CAROUSEL_TOPICS_EC if theme == THEME_EC else CAROUSEL_TOPICS
+    subject = custom_brief or pick_from(pool, "carousels")
 
     logger.info(f"Génération carousel | sujet : {subject} | thème : {theme}")
     data = _call_claude(_system_prompt(theme), f"Crée le carrousel sur ce sujet : {subject}")
@@ -472,7 +495,7 @@ def create_carousel_pdf(data: dict) -> bytes:
     c.drawString(M + 16, 94, BRAND_NAME)
     c.setFont(f["r"], 10.5)
     c.setFillColor(ACCENT)
-    c.drawString(M + 16, 76, "Pilotage financier et outils pour PME")
+    c.drawString(M + 16, 76, tagline_for(data.get("theme")))
     c.setFont(f["s"], 11)
     c.setFillColor(PRIMARY)
     c.drawString(M, 30, "Faites défiler  →")
