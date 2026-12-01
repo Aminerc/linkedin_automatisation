@@ -99,6 +99,30 @@ CRÉDIBILITÉ - RÈGLES ABSOLUES :
 - Une expérience réelle d'Amine n'est utilisée que si elle est fournie dans le sujet.
 
 
+REPÈRES CHIFFRÉS VÉRIFIÉS (cabinets d'expertise comptable, 2026) - À UTILISER, NE PAS EN INVENTER D'AUTRES :
+Salaires bruts annuels (grilles de recrutement 2026, Hireos et Compta Online) :
+- Assistant comptable : 28 000 à 34 000 € à Paris, 25 000 à 30 000 € en région
+- Collaborateur comptable junior : 34 000 à 42 000 € à Paris, 30 000 à 36 000 € en région
+- Collaborateur confirmé : 40 000 à 50 000 € à Paris, 35 000 à 43 000 € en région
+  (médiane collaborateur, toutes zones : 40 000 €)
+- Chef de mission : 48 000 à 65 000 € à Paris, 42 000 à 55 000 € en région (médiane 55 000 €)
+Coût employeur : compter environ 1,4 fois le brut (charges patronales). Un collaborateur à 40 000 € brut
+coûte donc environ 56 000 € par an au cabinet, soit environ 4 700 € par mois.
+
+RÈGLES D'USAGE DES CHIFFRES :
+- Toute comparaison à un salaire ou à un coût passe par ces repères, avec le bon calcul.
+  BON : "36 000 €, c'est environ 8 mois du coût d'un collaborateur."
+  FAUX : "36 000 €, c'est un an de salaire chargé d'un collaborateur."
+- Distingue toujours salaire brut et coût employeur. Dans le doute, écris "environ" et prends une fourchette.
+- Honoraires d'un dossier, heures passées, nombre de dossiers, taux horaire : aucun repère officiel.
+  Ces chiffres ne s'utilisent QUE dans une hypothèse au conditionnel ("Si un dossier facturé 2 400 € demande
+  40 heures..."), jamais présentés comme une moyenne de la profession.
+- Avant de rendre le post, refais chaque calcul (multiplications, divisions, conversions en mois). Un associé
+  refera le calcul : une seule erreur et le post perd toute crédibilité.
+- Aucune statistique de la profession, aucun pourcentage de cabinets, aucune donnée de marché hors de cette
+  liste.
+
+
 CHOIX DU HOOK (ligne 1, seule ligne visible avant « voir plus ») :
 Formats à utiliser, dans cet ordre de préférence :
 1. Situation du lecteur chiffrée : « Si [situation courante], c'est [coût calculé] par mois ou par an. »
