@@ -92,15 +92,28 @@ EC_DOMAIN_BUTTONS = [
     ("📊 Pilotage du cabinet", "ec_pilotage"),
     ("📜 Réglementation & IA", "ec_reglementation"),
 ]
-DOMAIN_LABELS = {key: label for label, key in DOMAIN_BUTTONS + EC_DOMAIN_BUTTONS}
-AUDIENCE_LABELS = {"pme": "🏢 PME", "ec": "📊 Cabinets d'EC"}
+IA_DOMAIN_BUTTONS = [
+    ("🧠 Agents & sous-agents", "ia_comprendre"),
+    ("🛠️ Cas d'usage", "ia_cas"),
+    ("🔒 Contrôle & risques", "ia_controle"),
+    ("💶 Coût & temps gagné", "ia_rentabilite"),
+    ("👥 Équipe & IA", "ia_equipe"),
+    ("🚀 Par où commencer", "ia_methode"),
+]
+DOMAIN_LABELS = {key: label for label, key in DOMAIN_BUTTONS + EC_DOMAIN_BUTTONS + IA_DOMAIN_BUTTONS}
+AUDIENCE_LABELS = {"pme": "🏢 PME", "ec": "📊 Cabinets d'EC", "ia": "🤖 IA & agents"}
 # Anciens boutons encore affichés dans le chat
 LEGACY_DOMAINS = {"finance": "argent", "tech": "outils"}
 
 
 def _audience_theme(aud: str) -> Optional[str]:
-    from content_generator import THEME_EC, THEME_NAME
-    return {"pme": THEME_NAME, "ec": THEME_EC}.get(aud)
+    from content_generator import THEME_EC, THEME_IA, THEME_NAME
+    return {"pme": THEME_NAME, "ec": THEME_EC, "ia": THEME_IA}.get(aud)
+
+
+def _theme_audience(theme: Optional[str]) -> str:
+    from content_generator import THEME_EC, THEME_IA
+    return {THEME_EC: "ec", THEME_IA: "ia"}.get(theme, "pme")
 
 
 def _parse_choice(data: str, prefix: str):
@@ -125,14 +138,14 @@ def _audience_keyboard(prefix: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("🏢 PME", callback_data=prefix + "aud_pme"),
          InlineKeyboardButton("📊 Cabinets d'EC", callback_data=prefix + "aud_ec")],
-        [InlineKeyboardButton("🎲 Surprise (l'un ou l'autre)", callback_data=prefix + "random")],
+        [InlineKeyboardButton("🤖 IA & agents IA", callback_data=prefix + "aud_ia")],
+        [InlineKeyboardButton("🎲 Surprise", callback_data=prefix + "random")],
     ])
 
 
 def _domain_keyboard(prefix: str, theme: Optional[str] = None) -> InlineKeyboardMarkup:
-    from content_generator import THEME_EC
-    buttons = EC_DOMAIN_BUTTONS if theme == THEME_EC else DOMAIN_BUTTONS
-    aud = "ec" if theme == THEME_EC else "pme"
+    aud = _theme_audience(theme)
+    buttons = {"ec": EC_DOMAIN_BUTTONS, "ia": IA_DOMAIN_BUTTONS}.get(aud, DOMAIN_BUTTONS)
     rows = [
         [InlineKeyboardButton(buttons[i][0], callback_data=prefix + buttons[i][1]),
          InlineKeyboardButton(buttons[i + 1][0], callback_data=prefix + buttons[i + 1][1])]
@@ -290,7 +303,7 @@ async def on_theme_selected(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     step, theme, domain = _parse_choice(query.data, "theme_")
     if step == "audience":
         await query.edit_message_text(
-            f"{AUDIENCE_LABELS['ec' if 'EC' in theme else 'pme']} : quel angle ?",
+            f"{AUDIENCE_LABELS[_theme_audience(theme)]} : quel angle ?",
             reply_markup=_domain_keyboard("theme_", theme),
         )
         return
@@ -815,6 +828,8 @@ async def cmd_idea(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         reply_markup=InlineKeyboardMarkup([[
             InlineKeyboardButton("🏢 Dirigeants de PME", callback_data="idea_aud_pme"),
             InlineKeyboardButton("📊 Cabinets d'EC", callback_data="idea_aud_ec"),
+        ], [
+            InlineKeyboardButton("🤖 IA & agents IA", callback_data="idea_aud_ia"),
         ]]),
     )
 
@@ -947,7 +962,7 @@ async def on_draft_theme(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     step, theme, domain = _parse_choice(query.data, "d_theme_")
     if step == "audience":
         await query.edit_message_text(
-            f"{AUDIENCE_LABELS['ec' if 'EC' in theme else 'pme']} : quel angle ?",
+            f"{AUDIENCE_LABELS[_theme_audience(theme)]} : quel angle ?",
             reply_markup=_domain_keyboard("d_theme_", theme),
         )
         return

@@ -10,8 +10,8 @@ Distribution des types de posts :
 Le provider est sélectionné aléatoirement à chaque appel selon les poids
 définis dans config.py (PROVIDER_WEIGHTS). Par défaut 30% Claude / 70% Perplexity.
 
-Thème unique "Pilotage de PME" : le system prompt est lu dynamiquement depuis
-  prompts/theme_pme.local.md (prioritaire, non versionné) ou prompts/theme_pme.md
+Thèmes "Pilotage de PME", "Cabinets d'EC" et "IA et agents IA" : le system prompt est lu dynamiquement depuis
+  prompts/theme_<pme|ec|ia>.local.md (prioritaire, non versionné) ou prompts/theme_<pme|ec|ia>.md
 → Modifie ces fichiers sans redémarrer le bot.
 Variété : un domaine (argent, clients, équipe, opérations, outils, dirigeant)
 puis un sujet sont tirés au sort en évitant les derniers utilisés.
@@ -49,11 +49,13 @@ PROMPTS_DIR = Path(__file__).parent / "prompts"
 
 THEME_NAME = "Pilotage de PME"
 THEME_EC = "Cabinets d'EC"
+THEME_IA = "IA et agents IA"
 
 # ─── Thème unique → fichier prompt ────────────────────────────────────────────
 THEMES = {
     THEME_NAME: PROMPTS_DIR / "theme_pme.md",
     THEME_EC: PROMPTS_DIR / "theme_ec.md",
+    THEME_IA: PROMPTS_DIR / "theme_ia.md",
 }
 
 # Anciens noms de thèmes (posts en attente, callbacks Telegram) → thème unique
@@ -234,6 +236,67 @@ EC_TOPICS = {
     ],
 }
 
+# ─── Thème « IA et agents IA » : domaines et sujets ───────────────────────────
+# Lecteur : dirigeants de PME et associés de cabinets. Clés uniques (préfixe ia_).
+IA_DOMAINS = {
+    "ia_comprendre": "Comprendre les agents et sous-agents",
+    "ia_cas": "Cas d'usage concrets",
+    "ia_controle": "Contrôle, erreurs et confidentialité",
+    "ia_rentabilite": "Coût et temps gagné",
+    "ia_equipe": "Équipe et organisation",
+    "ia_methode": "Par où commencer",
+}
+
+IA_TOPICS = {
+    "ia_comprendre": [
+        "La différence entre une IA qui répond et un agent IA qui agit",
+        "Un sous-agent, c'est quoi : un agent chef qui délègue à des assistants spécialisés",
+        "Pourquoi un seul agent qui fait tout se trompe plus que trois agents spécialisés",
+        "Ce qu'un agent IA a besoin de savoir sur votre entreprise pour être utile",
+        "Agent IA ou simple automatisation : quand l'un suffit et quand il faut l'autre",
+        "Ce qui a changé en 2026 : les agents ne font plus seulement du texte, ils manipulent vos fichiers",
+    ],
+    "ia_cas": [
+        "Un agent qui lit chaque facture fournisseur, la vérifie et la classe",
+        "Un agent qui prépare les relances clients et vous les soumet avant envoi",
+        "Un agent qui réclame les pièces manquantes aux clients du cabinet",
+        "Un agent qui prépare le reporting du lundi pendant la nuit",
+        "Un agent qui trie la boîte mail et prépare les réponses aux demandes récurrentes",
+        "Trois sous-agents pour clôturer le mois : un qui collecte, un qui contrôle, un qui résume",
+        "Un agent qui prépare votre rendez-vous banquier avec les bons chiffres",
+        "Un agent qui compare les devis fournisseurs et signale les hausses de prix",
+    ],
+    "ia_controle": [
+        "Où placer la validation humaine dans un agent IA",
+        "Ce qu'il ne faut jamais confier à un agent IA",
+        "Vos données clients dans une IA : les questions à poser avant",
+        "Un agent IA se trompe : comment le voir avant que ça coûte",
+        "Garder la trace de ce que l'agent a fait, et pourquoi",
+        "L'IA qui invente un chiffre avec assurance : le vrai risque pour un dirigeant",
+    ],
+    "ia_rentabilite": [
+        "Calculer le temps gagné par un agent IA avant de le mettre en place",
+        "Ce que coûte vraiment un agent IA par mois, comparé à une heure de salarié",
+        "Les tâches où l'IA ne rapporte rien malgré l'effet démo",
+        "Le temps libéré par un agent : à quoi l'équipe va l'utiliser",
+        "Mesurer après 30 jours si l'agent IA tient ses promesses",
+    ],
+    "ia_equipe": [
+        "Présenter un agent IA à l'équipe sans qu'elle se sente remplacée",
+        "Le salarié qui utilise déjà l'IA en cachette avec vos données",
+        "Former l'équipe à travailler avec un agent, pas à côté",
+        "Ce que l'IA change dans le poste d'un collaborateur comptable",
+        "Qui est responsable quand l'agent IA se trompe",
+    ],
+    "ia_methode": [
+        "Par quelle tâche commencer avec un agent IA",
+        "Commencer par un seul agent sur une seule tâche pendant un mois",
+        "Les 3 questions à se poser avant de lancer un agent IA",
+        "Pourquoi les projets IA échouent : la tâche était mal décrite",
+        "Écrire la procédure avant de la confier à un agent",
+    ],
+}
+
 HISTORY_FILE = Path(__file__).parent / "data" / "topics_history.json"
 HISTORY_SIZE = 40           # sujets récents à ne pas reprendre
 RECENT_DOMAINS = 2          # domaines récents évités au tirage suivant
@@ -314,9 +377,18 @@ def _date_context() -> str:
     )
 
 
+# Répartition des posts automatiques entre les thèmes (doit totaliser 1.0)
+THEME_WEIGHTS = {
+    THEME_NAME: 0.35,
+    THEME_EC: 0.35,
+    THEME_IA: 0.30,
+}
+
+
 def pick_theme() -> str:
-    """Tirage 50/50 entre les thèmes PME et Cabinets d'EC."""
-    return random.choice([THEME_NAME, THEME_EC])
+    """Tirage pondéré entre les thèmes PME, Cabinets d'EC et IA (THEME_WEIGHTS)."""
+    themes = list(THEME_WEIGHTS)
+    return random.choices(themes, weights=[THEME_WEIGHTS[t] for t in themes], k=1)[0]
 
 
 def resolve_theme(theme: Optional[str]) -> str:
@@ -328,13 +400,19 @@ def resolve_theme(theme: Optional[str]) -> str:
 def theme_of_domain(domain: Optional[str]) -> Optional[str]:
     if domain in EC_TOPICS:
         return THEME_EC
+    if domain in IA_TOPICS:
+        return THEME_IA
     if domain in FORCED_TOPICS:
         return THEME_NAME
     return None
 
 
 def domains_for(theme: str) -> dict:
-    return EC_DOMAINS if theme == THEME_EC else DOMAINS
+    return {THEME_EC: EC_DOMAINS, THEME_IA: IA_DOMAINS}.get(theme, DOMAINS)
+
+
+def topics_for(theme: str) -> dict:
+    return {THEME_EC: EC_TOPICS, THEME_IA: IA_TOPICS}.get(theme, FORCED_TOPICS)
 
 
 def _load_history() -> dict:
@@ -359,7 +437,7 @@ def pick_topic(domain: Optional[str] = None, theme: str = THEME_NAME) -> Tuple[s
     Tire (domaine, sujet) en évitant les domaines et sujets récents.
     domain : clé de DOMAINS pour forcer un domaine, sinon tirage.
     """
-    topics = EC_TOPICS if theme == THEME_EC else FORCED_TOPICS
+    topics = topics_for(theme)
     history = _load_history()
     recent = history.get("posts", [])
     used = {h.get("topic") for h in recent}

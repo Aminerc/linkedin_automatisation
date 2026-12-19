@@ -90,9 +90,23 @@ CAROUSEL_TOPICS_EC = [
     "La facturation électronique comme occasion de revoir la production",
 ]
 
+# Sujets de carrousel pour le thème « IA et agents IA » (lecteur : dirigeants et associés)
+CAROUSEL_TOPICS_IA = [
+    "Agent IA, sous-agent, chatbot : ce que chacun fait vraiment",
+    "Comment trois sous-agents se répartissent la clôture du mois",
+    "Les 5 tâches de la semaine qu'un agent IA peut préparer pour vous",
+    "Où placer la validation humaine dans un agent IA",
+    "Calculer le temps gagné par un agent IA avant de se lancer",
+    "Ce qu'il ne faut jamais confier à un agent IA",
+    "Lancer un premier agent IA en 30 jours, étape par étape",
+    "Vos données dans une IA : les questions à poser avant",
+]
+
 
 def tagline_for(theme: Optional[str]) -> str:
     """Ligne sous le nom d'Amine, selon le public visé."""
+    if theme and "IA" in theme:
+        return "Agents IA pour PME et cabinets"
     if theme and "EC" in theme:
         return "Rentabilité des cabinets comptables"
     return "Pilotage financier et outils pour PME"
@@ -267,10 +281,10 @@ def _system_prompt(theme: str) -> str:
 
 def generate_carousel_content(theme: Optional[str] = None, custom_brief: Optional[str] = None) -> dict:
     """Génère un carrousel complet sur un sujet (tiré au sort ou fourni)."""
-    from content_generator import THEME_EC, pick_from, resolve_theme
+    from content_generator import THEME_EC, THEME_IA, pick_from, resolve_theme
 
     theme = resolve_theme(theme)
-    pool = CAROUSEL_TOPICS_EC if theme == THEME_EC else CAROUSEL_TOPICS
+    pool = {THEME_EC: CAROUSEL_TOPICS_EC, THEME_IA: CAROUSEL_TOPICS_IA}.get(theme, CAROUSEL_TOPICS)
     subject = custom_brief or pick_from(pool, "carousels")
 
     logger.info(f"Génération carousel | sujet : {subject} | thème : {theme}")

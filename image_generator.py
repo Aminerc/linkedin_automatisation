@@ -69,6 +69,8 @@ def _font(kind: str, size: int):
 
 def _kicker_for_theme(theme: str) -> str:
     """Repli si Claude ne fournit pas de bandeau (le bandeau suit normalement le sujet du post)."""
+    if theme and "IA" in theme:
+        return "IA ET AGENTS IA"
     if theme and "EC" in theme:
         return "CABINETS D'EXPERTISE COMPTABLE"
     return "PILOTAGE DE PME"
@@ -225,7 +227,8 @@ def generate_post_image(theme: str, post_content: str = "") -> bytes:
     # Étiquette nom
     d.rounded_rectangle([M, H - 236, M + 440, H - 132], radius=20, fill=INK)
     d.text((M + 32, H - 214), BRAND_NAME, font=_font("bold", 30), fill=WHITE)
-    tagline = "Rentabilité des cabinets comptables" if theme and "EC" in theme else "Pilotage financier et outils pour PME"
+    from carousel_generator import tagline_for
+    tagline = tagline_for(theme)
     d.text((M + 32, H - 172), tagline, font=_font("regular", 22), fill=ACCENT)
     d.text((M, H - 80), "Optifin Data", font=_font("semibold", 24), fill=PRIMARY)
 
